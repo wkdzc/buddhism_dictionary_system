@@ -9,7 +9,7 @@ import { Button } from "@/components/common/Button";
 import { useApiHealth, useCreateTerm } from "@/hooks/useApi";
 // import { useStatistics } from "@/hooks/useApi";
 import { BuddhistTerm, BuddhistTermCreate } from "@/api/client";
-import { Plus, AlertCircle } from "lucide-react";
+import { Plus, AlertCircle, Download } from "lucide-react";
 
 export const Home: React.FC = () => {
   const [searchParams, setSearchParams] = useState<SearchParams>({
@@ -67,6 +67,24 @@ export const Home: React.FC = () => {
     setRefreshTrigger(prev => prev + 1);
   };
 
+  const handleExport = async () => {
+    try {
+      // 構建導出 URL，包含當前篩選條件
+      const params = new URLSearchParams();
+      if (searchParams.search) params.append('search', searchParams.search);
+      if (searchParams.category) params.append('category', searchParams.category);
+      if (searchParams.index_word) params.append('index_word', searchParams.index_word);
+
+      const url = `http://localhost:8000/api/export/csv?${params.toString()}`;
+
+      // 打開下載鏈接
+      window.open(url, '_blank');
+    } catch (error) {
+      console.error('導出失敗:', error);
+      alert('導出失敗，請稍後再試');
+    }
+  };
+
   // 獲取用戶角色（這裡假設為管理員，實際應該從認證系統獲取）
   const userRole = "admin";
 
@@ -120,6 +138,16 @@ export const Home: React.FC = () => {
               >
                 <Plus size={16} className="mr-1" />
                 新增詞彙
+              </Button>
+
+              {/* 導出 CSV 按鈕 */}
+              <Button
+                variant="outline"
+                onClick={handleExport}
+                disabled={!isHealthy}
+              >
+                <Download size={16} className="mr-1" />
+                導出 CSV
               </Button>
             </div>
           </div>

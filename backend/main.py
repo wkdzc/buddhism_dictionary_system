@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import List, Optional
 from datetime import datetime
 
+from sqlalchemy.orm import Session
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
+from fastapi.responses import StreamingResponse
 
 # 設定專案根目錄
 BASE_DIR = Path(__file__).resolve().parent
@@ -254,6 +256,82 @@ async def get_statistics(db: Session = Depends(get_db)):
         "unique_index_words": unique_index_words,
         "categories": {cat: count for cat, count in category_counts} if category_counts else {},
     }
+
+
+@app.get("/api/export/csv")
+async def export_terms_csv(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    index_word: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """導出詞彙為 CSV 格式"""
+    import csv
+    from io import StringIO
+    
+    # 構建查詢
+    query = db.query(BuddhistTerm)
+    
+    # 應用篩選條件
+    if search:
+        search_terms = search.split()
+        for term in search_terms:
+            query = query.filter(
+                (BuddhistTerm.term.contains(term)) |
+                (BuddhistTerm.explanation.contains(term))
+            )
+    
+    if category:
+        query = query.filter(BuddhistTerm.category == category)
+    
+    if index_word:
+        query = query.filter(BuddhistTerm.index_word == index_word)
+    
+    # 獲取所有符合條件的詞彙
+    terms = query.all()
+    
+    # 創建 CSV 內容
+    output = StringIO()
+    
+    # 寫入 UTF-8 BOM，讓 Excel 正確識別編碼
+    output.write('\ufeff')
+    
+    writer = csv.writer(output)
+    
+    # 寫入標題
+    writer.writerow([
+        'ID', '詞彙', '索引詞', '拼音', '解釋', '分類', '資料來源', '創建時間', '更新時間'
+    ])
+    
+    # 寫入數據
+    for term in terms:
+        writer.writerow([
+            term.id,
+            term.term,
+            term.index_word,
+            term.pinyin or '',
+            term.explanation or '',
+            term.category or '',
+            term.source or '',
+            term.created_at.strftime('%Y-%m-%d %H:%M:%S') if term.created_at else '',
+            term.updated_at.strftime('%Y-%m-%d %H:%M:%S') if term.updated_at else ''
+        ])
+    
+    # 準備響應
+    output.seek(0)
+    csv_content = output.getvalue()
+    
+    # 生成文件名
+    filename = f"buddhism_terms_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    
+    return StreamingResponse(
+        iter([csv_content.encode('utf-8')]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Content-Type": "text/csv; charset=utf-8"
+        }
+    )
 
 
 if __name__ == "__main__":
